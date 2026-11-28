@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { randomBytes, createHmac, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import { pathToFileURL } from 'node:url';
+import { runMatrix } from './check.mjs';
 
 // Isolated diagnostics: no application code, dependencies, database or credentials.
 // Client addresses are pseudonymized with an in-memory key discarded on restart.
@@ -11,6 +12,7 @@ export function createProbe({ lifetimeMs = 60 * 60 * 1000 } = {}) {
   const deadline = Date.now() + lifetimeMs;
   let windowStart = Date.now();
   let requests = 0;
+  let secondOriginUsed = false;
   const fingerprint = value => createHmac('sha256', key).update(value).digest('hex').slice(0, 24);
   const marker = value => ['192.0.2.10', '198.51.100.20', '2001:db8::10'].includes(value);
   const classifyIp = value => marker(value) ? { marker: value }
@@ -23,10 +25,19 @@ export function createProbe({ lifetimeMs = 60 * 60 * 1000 } = {}) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     const reply = (status, value) => { res.writeHead(status); res.end(JSON.stringify(value)); };
     if (req.method === 'GET' && req.url === '/health') return reply(200, { ok: true });
-    if (req.method !== 'GET' || req.url !== '/probe') return reply(404, { error: 'not_found' });
+    if (req.method !== 'GET' || !['/probe', '/second-origin'].includes(req.url)) return reply(404, { error: 'not_found' });
     if (Date.now() > deadline) return reply(410, { error: 'probe_expired' });
     if (Date.now() - windowStart >= 60000) { windowStart = Date.now(); requests = 0; }
     if (++requests > 120) return reply(429, { error: 'probe_rate_limit' });
+    if (req.url === '/second-origin') {
+      if (secondOriginUsed) return reply(409, { error: 'already_used' });
+      secondOriginUsed = true;
+      // Fixed destination from the provider, never a client URL. Once per boot only.
+      void runMatrix(process.env.RENDER_EXTERNAL_URL)
+        .then(results => reply(200, { origin: 'render-outbound', results }))
+        .catch(() => reply(502, { error: 'second_origin_failed' }));
+      return;
+    }
     const rawCount = name => req.rawHeaders.filter((_, index) => index % 2 === 0 && req.rawHeaders[index].toLowerCase() === name).length;
     const xff = String(req.headers['x-forwarded-for'] ?? '').split(',').map(value => value.trim()).filter(Boolean);
     const xfp = String(req.headers['x-forwarded-proto'] ?? '').split(',').map(value => protocol(value.trim()));

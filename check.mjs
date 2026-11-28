@@ -1,6 +1,8 @@
 import { request } from 'node:https';
+import { pathToFileURL } from 'node:url';
 
-const target = new URL(process.argv[2]);
+export async function runMatrix(origin) {
+const target = new URL(origin);
 if (target.protocol !== 'https:' || !target.hostname.endsWith('.onrender.com') || target.port ||
     target.username || target.password || target.pathname !== '/' || target.search || target.hash) {
   throw new Error('Supply only the HTTPS origin of the owned isolated Render probe.');
@@ -24,6 +26,7 @@ const cases = [
   ['real-ip', { 'X-Real-IP': '192.0.2.10' }],
   ['baseline-after', {}],
 ];
+const results = [];
 for (const [name, headers] of cases) {
   const result = await new Promise((resolve, reject) => {
     const req = request(new URL('/probe', target), { headers, timeout: 90000, agent: false }, res => {
@@ -32,7 +35,7 @@ for (const [name, headers] of cases) {
       res.on('data', chunk => { data += chunk; if (data.length > 16384) res.destroy(new Error('Response too large')); });
       res.on('error', reject);
       res.on('end', () => {
-        try { resolve({ status: res.statusCode, body: res.statusCode === 200 ? JSON.parse(data) : undefined }); }
+        try { resolve({ status: res.statusCode, server: res.headers.server, body: res.statusCode === 200 ? JSON.parse(data) : undefined }); }
         catch { reject(new Error('Unexpected probe response')); }
       });
     });
@@ -40,5 +43,10 @@ for (const [name, headers] of cases) {
     req.on('error', reject);
     req.end();
   });
-  console.log(JSON.stringify({ case: name, ...result }));
+  results.push({ case: name, ...result });
+}
+return results;
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  for (const result of await runMatrix(process.argv[2])) console.log(JSON.stringify(result));
 }
