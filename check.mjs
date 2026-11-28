@@ -17,6 +17,11 @@ const cases = [
   ['xfp-duplicate', { 'X-Forwarded-Proto': ['http', 'https'] }],
   ['forwarded', { Forwarded: 'for=192.0.2.10;proto=http;host=spoof.invalid', 'X-Forwarded-Host': 'spoof.invalid' }],
   ['combined', { 'X-Forwarded-For': '192.0.2.10', 'X-Forwarded-Proto': 'http', Forwarded: 'for=192.0.2.10;proto=http', 'X-Forwarded-Host': 'spoof.invalid' }],
+  ['cf-client', { 'CF-Connecting-IP': '192.0.2.10' }],
+  ['cf-duplicate', { 'CF-Connecting-IP': ['192.0.2.10', '198.51.100.20'] }],
+  ['cf-invalid', { 'CF-Connecting-IP': 'invalid' }],
+  ['all-client-headers', { 'CF-Connecting-IP': '192.0.2.10', 'True-Client-IP': '192.0.2.10', 'X-Real-IP': '192.0.2.10', 'X-Forwarded-For': '192.0.2.10', 'X-Forwarded-Proto': 'http' }],
+  ['real-ip', { 'X-Real-IP': '192.0.2.10' }],
   ['baseline-after', {}],
 ];
 for (const [name, headers] of cases) {

@@ -43,6 +43,11 @@ export function createProbe({ lifetimeMs = 60 * 60 * 1000 } = {}) {
       xff: xff.slice(0, 16).map(classifyIp),
       xfpHeaderCount: rawCount('x-forwarded-proto'),
       xfp: xfp.slice(0, 16),
+      cfConnectingIp: req.headers['cf-connecting-ip'] ? classifyIp(String(req.headers['cf-connecting-ip'])) : null,
+      cfConnectingIpHeaderCount: rawCount('cf-connecting-ip'),
+      trueClientIp: req.headers['true-client-ip'] ? classifyIp(String(req.headers['true-client-ip'])) : null,
+      xRealIp: req.headers['x-real-ip'] ? classifyIp(String(req.headers['x-real-ip'])) : null,
+      cfWorkerPresent: 'cf-worker' in req.headers,
       forwardedPresent: 'forwarded' in req.headers,
       forwardedHostPresent: 'x-forwarded-host' in req.headers,
     });
